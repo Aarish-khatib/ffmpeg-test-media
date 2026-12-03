@@ -1,0 +1,45 @@
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+CLI = Path(__file__).resolve().with_name('generate.py')
+
+
+class FixtureTests(unittest.TestCase):
+    def run_cli(self, path):
+        return subprocess.run([sys.executable, str(CLI), str(path)],
+                              capture_output=True, text=True, timeout=30)
+
+    def test_generate_and_preserve(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'test clip.mp4'
+            result = self.run_cli(path)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            probe = json.loads(subprocess.check_output([
+                'ffprobe', '-v', 'error', '-show_streams', '-show_format',
+                '-of', 'json', str(path)], text=True, timeout=30))
+            streams = {s['codec_type']: s for s in probe['streams']}
+            video = streams['video']
+            self.assertEqual((video['codec_name'], video['width'], video['height']),
+                             ('h264', 320, 240))
+            self.assertEqual(streams['audio']['codec_name'], 'aac')
+            self.assertAlmostEqual(float(probe['format']['duration']), 2, places=2)
+            original = path.read_bytes()
+            result = self.run_cli(path)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn('already exists', result.stderr)
+            self.assertEqual(path.read_bytes(), original)
+
+    def test_invalid_extension(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'clip.txt'
+            result = self.run_cli(path)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertFalse(path.exists())
+
+
+if __name__ == '__main__':
+    unittest.main()
