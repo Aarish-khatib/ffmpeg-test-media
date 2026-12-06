@@ -3,6 +3,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+
+from generate import generate
 from pathlib import Path
 
 CLI = Path(__file__).resolve().with_name('generate.py')
@@ -39,6 +42,20 @@ class FixtureTests(unittest.TestCase):
             result = self.run_cli(path)
             self.assertEqual(result.returncode, 2, result.stderr)
             self.assertFalse(path.exists())
+
+
+    def test_failed_encode_cleans_up(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / 'clip.mp4'
+
+            def fail(command, *, check):
+                Path(command[-1]).write_bytes(b'partial data')
+                raise subprocess.CalledProcessError(1, command)
+
+            with patch('generate.subprocess.run', side_effect=fail):
+                with self.assertRaises(subprocess.CalledProcessError):
+                    generate(output)
+            self.assertEqual(list(Path(directory).iterdir()), [])
 
 
 if __name__ == '__main__':
