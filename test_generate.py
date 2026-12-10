@@ -3,17 +3,17 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from generate import generate
-from pathlib import Path
 
 CLI = Path(__file__).resolve().with_name('generate.py')
 
 
 class FixtureTests(unittest.TestCase):
-    def run_cli(self, path):
-        return subprocess.run([sys.executable, str(CLI), str(path)],
+    def run_cli(self, path, *args):
+        return subprocess.run([sys.executable, str(CLI), str(path), *args],
                               capture_output=True, text=True, timeout=30)
 
     def test_generate_and_preserve(self):
@@ -43,6 +43,23 @@ class FixtureTests(unittest.TestCase):
             self.assertEqual(result.returncode, 2, result.stderr)
             self.assertFalse(path.exists())
 
+    def test_generate_longer_fixture(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'long clip.mp4'
+            result = self.run_cli(path, '--seconds', '8')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            duration = subprocess.check_output([
+                'ffprobe', '-v', 'error', '-show_entries', 'format=duration',
+                '-of', 'csv=p=0', str(path)], text=True, timeout=30)
+            self.assertAlmostEqual(float(duration), 8, places=2)
+
+    def test_reject_zero_duration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'clip.mp4'
+            result = self.run_cli(path, '--seconds', '0')
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn('positive whole number', result.stderr)
+            self.assertFalse(path.exists())
 
     def test_failed_encode_cleans_up(self):
         with tempfile.TemporaryDirectory() as directory:
