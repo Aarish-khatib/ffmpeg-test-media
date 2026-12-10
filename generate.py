@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 
-def generate(output):
+def generate(output, seconds=2):
     with TemporaryDirectory(prefix=".fixture-", dir=output.parent) as directory:
         staged = Path(directory) / "fixture.mp4"
         subprocess.run(
@@ -15,7 +15,7 @@ def generate(output):
                 "ffmpeg", "-nostdin", "-n", "-v", "error",
                 "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=30",
                 "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
-                "-t", "2", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                "-t", str(seconds), "-c:v", "libx264", "-pix_fmt", "yuv420p",
                 "-c:a", "aac", str(staged),
             ],
             check=True,
@@ -30,7 +30,10 @@ def generate(output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="New MP4 output path")
+    parser.add_argument("--seconds", type=int, default=2, help="Fixture duration in whole seconds (default: 2)")
     args = parser.parse_args()
+    if args.seconds < 1:
+        parser.error("--seconds must be a positive whole number")
     output = args.output.absolute()
     if output.suffix.lower() != ".mp4":
         parser.error("output must end in .mp4")
@@ -40,7 +43,7 @@ def main():
         parser.error("output directory does not exist")
 
     try:
-        generate(output)
+        generate(output, args.seconds)
     except FileExistsError:
         parser.error("output already exists")
     except FileNotFoundError as error:
